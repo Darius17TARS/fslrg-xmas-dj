@@ -57,8 +57,8 @@ Use a mic or a line-in that hears the music. Don't route the mic to the speakers
 `window.__renderAt(seconds)` renders a frame at any loop time (used by `tools/seam.py` to check that t=0 and t=1800 are identical). With `?demo`, `?t=` is in loop seconds of the demo schedule. `tools/planes_shots.py` captures every plane pass, `tools/mic_test.py` tests the mic with Chromium's fake audio device, `tools/make_planes.py` regenerates `planes-sprites.js`.
 `tools/shoot.py` takes screenshots at several resolutions and prints peak / 99.9th-percentile / mean brightness.
 
-## Instagram line
-`instagram` in `config.js` is a small dim line near the bottom centre: "Follow the DJ on Instagram: Specific Impulse". Set it to `""` to hide it. The bitmap font is upper-case, so it is shown in capitals; `@` and `_` are supported for a handle such as `@specific.impulse`. The line is placed automatically so it stays clear of the trees and the ground line on every aspect ratio (on 4:3 it wraps into a few short lines in the gap between the trees). It drifts with the ground for burn-in protection.
+## Instagram icon + handle
+`instagram` in `config.js` shows a small dim pixel-art Instagram icon (rounded-square outline, lens circle, small dot top-right) followed by the handle, default `"@specific.impulse"`. The handle is drawn exactly as typed: the bitmap font now has lowercase a-z (plus `@`, `.` and `_`). Set it to `""` to hide both the icon and the handle. It is one centred line near the bottom, placed automatically between the trees and above the ground line on every aspect ratio (on 4:3 / narrow screens the letter spacing tightens a little so it fits between the inner trees). It uses the dim `mid` colour (dimmer than the DJ name) and drifts with the ground for burn-in protection.
 
 ## Calm logo area
 Most snowflakes are not drawn inside a soft elliptical zone around the logo, title and DJ name, so fewer things cross the logo. Trees sway with the sound slowly (own envelope: attack 0.6 s, release 1.5 s, sway ~0.16 Hz) and are not moved by the ground ripple.

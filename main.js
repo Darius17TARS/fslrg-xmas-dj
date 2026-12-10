@@ -15,7 +15,7 @@
   var DEFAULTS = {
     djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1.5,
     colors: { ice: '#304a4b', accent: '#4a2c28', bg: '#020304' },
-    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, headOnPlane: true, mic: true, instagram: 'Follow the DJ on Instagram: Specific Impulse'
+    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, headOnPlane: true, mic: true, instagram: "@specific.impulse"
   };
   var CFG = (function () {
     var u = (typeof window.FSLRG_CONFIG === 'object' && window.FSLRG_CONFIG) || {};
@@ -111,7 +111,33 @@
     '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
     '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#'],
     '@': ['.###.', '#...#', '#.###', '#.#.#', '#.###', '#....', '.###.'],
-    '_': ['.....', '.....', '.....', '.....', '.....', '.....', '#####']
+    '_': ['.....', '.....', '.....', '.....', '.....', '.....', '#####'],
+    'a': ['.....', '.....', '.###.', '....#', '.####', '#...#', '.####'],
+    'b': ['#....', '#....', '####.', '#...#', '#...#', '#...#', '####.'],
+    'c': ['.....', '.....', '.###.', '#....', '#....', '#...#', '.###.'],
+    'd': ['....#', '....#', '.####', '#...#', '#...#', '#...#', '.####'],
+    'e': ['.....', '.....', '.###.', '#...#', '#####', '#....', '.###.'],
+    'f': ['..##.', '.#...', '####.', '.#...', '.#...', '.#...', '.#...'],
+    'g': ['.....', '.####', '#...#', '#...#', '.####', '....#', '.###.'],
+    'h': ['#....', '#....', '####.', '#...#', '#...#', '#...#', '#...#'],
+    'i': ['..#..', '.....', '.##..', '..#..', '..#..', '..#..', '.###.'],
+    'j': ['...#.', '.....', '..##.', '...#.', '...#.', '#..#.', '.##..'],
+    'k': ['#....', '#....', '#..#.', '#.#..', '##...', '#.#..', '#..#.'],
+    'l': ['.##..', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+    'm': ['.....', '.....', '##.#.', '#.#.#', '#.#.#', '#.#.#', '#.#.#'],
+    'n': ['.....', '.....', '####.', '#...#', '#...#', '#...#', '#...#'],
+    'o': ['.....', '.....', '.###.', '#...#', '#...#', '#...#', '.###.'],
+    'p': ['.....', '####.', '#...#', '#...#', '####.', '#....', '#....'],
+    'q': ['.....', '.####', '#...#', '#...#', '.####', '....#', '....#'],
+    'r': ['.....', '.....', '#.##.', '##..#', '#....', '#....', '#....'],
+    's': ['.....', '.....', '.####', '#....', '.###.', '....#', '####.'],
+    't': ['.#...', '.#...', '###..', '.#...', '.#...', '.#..#', '..##.'],
+    'u': ['.....', '.....', '#...#', '#...#', '#...#', '#..##', '.##.#'],
+    'v': ['.....', '.....', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+    'w': ['.....', '.....', '#...#', '#.#.#', '#.#.#', '#.#.#', '.#.#.'],
+    'x': ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+    'y': ['.....', '#...#', '#...#', '#...#', '.####', '....#', '.###.'],
+    'z': ['.....', '.....', '#####', '...#.', '..#..', '.#...', '#####']
   };
   var FONT = {};
   Object.keys(FONT_SRC).forEach(function (ch) {
@@ -119,9 +145,11 @@
     for (y = 0; y < 7; y++) for (x = 0; x < 5; x++) if (rows[y].charAt(x) === '#') { if (x < lo) lo = x; if (x > hi) hi = x; }
     FONT[ch] = { rows: rows, lo: lo, w: hi - lo + 1 };
   });
+  var KEEP_CASE = false;           // true only while drawing the Instagram handle (lowercase letters as typed)
   function glyph(ch) {
+    if (ch === ' ') return null;
+    if (KEEP_CASE && FONT[ch]) return FONT[ch];    // exact case (lowercase letters exist)
     var u = String(ch).toUpperCase();
-    if (u === ' ') return null;
     return FONT[u] || FONT['?'];
   }
   function normText(s) {           // bitmap font is upper-case only (keep '_' so handles stay readable)
@@ -220,6 +248,14 @@
     }
   }
 
+  function markIcon(rows, xL, y) {
+    var r, c, a, b, X, Y;
+    for (r = 0; r < rows.length; r++) for (c = 0; c < rows[r].length; c++) if (rows[r].charAt(c) === '#') for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) {
+      X = Math.round(xL + c) + a; Y = Math.round(y + r) + b;
+      if (X >= 0 && Y >= 0 && X < W && Y < H) textMask[Y * W + X] = 1;
+    }
+  }
+
   /* ---------- logo ---------- */
   function logoBitmap(size) {
     try { var all = window.FSLRG_LOGOS; return all && all[String(size)] || null; } catch (e) { return null; }
@@ -278,7 +314,6 @@
     }
     out.inst = null;
     if (CFG.instagram) {
-      var ins = normText(CFG.instagram);
       var minG = H, gx;
       for (gx = 0; gx < W; gx += 2) minG = Math.min(minG, groundY(gx, 0));      // highest point of the ground line
       var nb = top + total;
@@ -312,37 +347,41 @@
         }
         return false;
       };
-      var variants = [
-        { lines: fitLines(ins, W - 16, [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
-        { lines: fitLines(ins, Math.round(W * 0.62), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
-        { lines: fitLines(ins, Math.round(W * 0.42), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
-        { lines: fitLines(ins, Math.round(W * 0.30), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
-        { lines: fitLines(ins, Math.round(W * 0.22), [{ sc: 1, tr: 0 }]).lines, tr: 0 }
-      ];
-      var best = null, vi, y, blk, ok, placed;
-      for (vi = 0; vi < variants.length && !best; vi++) {
-        var vl = variants[vi].lines, vtr = variants[vi].tr;
-        if (vl.some(function (l) { return textWidth(l, 1, vtr) > W - 16; })) continue;
-        blk = vl.length * lineH + (vl.length - 1) * igap;
-        var x0 = W, x1 = 0, lw;
-        vl.forEach(function (l) { lw = textWidth(l, 1, vtr); x0 = Math.min(x0, cx - Math.floor(lw / 2)); x1 = Math.max(x1, cx - Math.floor(lw / 2) + lw); });
-        var yLow = minG - 10 - 3 - blk + lineH;            // lowest allowed top line (above ground, drift head-room)
-        var yHigh = nb + 12;                              // highest allowed: below the DJ name
+      var ins = String(CFG.instagram).trim();               // shown exactly as typed (lowercase kept)
+      KEEP_CASE = true;
+      var IG = ['.#######.', '#.......#', '#.....#.#', '#..###..#', '#.#...#.#', '#.#...#.#', '#..###..#', '#.......#', '.#######.'];
+      var igW = 9, igGap = 3, tr = 1;
+      var tw = textWidth(ins, 1, tr);
+      if (tw > W - 16 - igW - igGap) tr = 0;
+      tw = textWidth(ins, 1, tr);
+      var totW = igW + igGap + tw;
+      var best = null, y;
+      if (totW <= W - 16) {
+        var bx0 = cx - Math.floor(totW / 2), bx1 = bx0 + totW;
+        var yLow = minG - 10 - 3 - 7;                     // lowest allowed text top (above ground, drift head-room)
+        var yHigh = nb + 5;                               // highest allowed: just below the DJ name (4:3 screens: the inner trees leave a wide gap up here)
         for (y = yLow; y >= yHigh; y--) {
-          if (!hitsTree(x0, x1, y, y + blk - lineH + 6)) { best = { lines: vl, tr: vtr, y: y }; break; }
+          if (!hitsTree(bx0, bx1, y - 1, y + 7)) { best = y; break; }
+        }
+        if (best === null && tr === 1) {                  // retry with tighter letter spacing (4:3 screens)
+          tr = 0; tw = textWidth(ins, 1, tr); totW = igW + igGap + tw;
+          bx0 = cx - Math.floor(totW / 2); bx1 = bx0 + totW;
+          for (y = yLow; y >= yHigh; y--) {
+            if (!hitsTree(bx0, bx1, y - 1, y + 7)) { best = y; break; }
+          }
+        }
+        if (best === null) {                              // fallback: the strip below the ground line
+          var maxG = 0;
+          for (gx = 0; gx < W; gx += 2) maxG = Math.max(maxG, groundY(gx, 0));
+          var fy0 = H - 8;
+          if (fy0 >= maxG + 3) best = fy0;
+        }
+        if (best !== null) {
+          out.inst = { s: ins, tr: tr, x: bx0 + igW + igGap, y: best, icon: IG, ix: bx0, iy: best - 1 };
         }
       }
-      if (!best) {                                          // fallback: the strip below the ground line (narrow / 4:3 screens)
-        var fl = fitLines(ins, W - 16, [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]);
-        var maxG = 0;
-        for (gx = 0; gx < W; gx += 2) maxG = Math.max(maxG, groundY(gx, 0));
-        var fy0 = H - 8;                             // drift head-room
-        if (fy0 >= maxG + 3 && !fl.lines.some(function (l) { return textWidth(l, 1, fl.tr) > W - 16; }) && fl.lines.length === 1) best = { lines: fl.lines, tr: fl.tr, y: fy0 };
-      }
-      if (best) {
-        out.inst = { lines: best.lines.map(function (l, j) { var w2 = textWidth(l, 1, best.tr); return { s: l, x: cx - Math.floor(w2 / 2), y: best.y + j * (lineH + igap) }; }), sc: 1, tr: best.tr };
-      }
     }
+    KEEP_CASE = false;
     out.bbox = { x0: minX, x1: maxX, y0: top, y1: top + total };
     return out;
   }
@@ -401,7 +440,7 @@
       var i, d;
       for (i = 0; i < L.title.length; i++) { d = L.title[i]; markText(d.s, d.x, d.y, d.sc, d.tr); }
       for (i = 0; i < L.name.length; i++) { d = L.name[i]; markText(d.s, d.x, d.y, d.sc, d.tr); }
-      if (L.inst) for (i = 0; i < L.inst.lines.length; i++) { d = L.inst.lines[i]; markText(d.s, d.x, d.y, L.inst.sc, L.inst.tr); }
+      if (L.inst) { KEEP_CASE = true; markText(L.inst.s, L.inst.x, L.inst.y, 1, L.inst.tr); markIcon(L.inst.icon, L.inst.ix, L.inst.iy); KEEP_CASE = false; }
     })();
     buildScenery();
     lastDraw = 0;
@@ -687,7 +726,12 @@
     var nameOy = oy - mic.bounce;
     for (i = 0; i < L.title.length; i++) drawText(L.title[i].s, L.title[i].x + ox, L.title[i].y + oy, L.title[i].sc, L.title[i].tr, C.accMid);
     for (i = 0; i < L.name.length; i++) drawText(L.name[i].s, L.name[i].x + ox, L.name[i].y + nameOy, L.name[i].sc, L.name[i].tr, C.ice);
-    if (L.inst) for (i = 0; i < L.inst.lines.length; i++) drawText(L.inst.lines[i].s, L.inst.lines[i].x + dT[0], L.inst.lines[i].y + dT[1], L.inst.sc, L.inst.tr, C.mid);
+    if (L.inst) {
+      KEEP_CASE = true;
+      drawText(L.inst.s, L.inst.x + dT[0], L.inst.y + dT[1], 1, L.inst.tr, C.mid);
+      drawSpr(L.inst.icon, { '#': C.mid }, L.inst.ix + dT[0], L.inst.iy + dT[1]);
+      KEEP_CASE = false;
+    }
 
     drawHeadOn(t, dS[0], dS[1]);   // head-on plane flies ABOVE the logo layer, but leaves the text alone
 

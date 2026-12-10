@@ -33,6 +33,6 @@ window.FSLRG_CONFIG = {
   // Needs mic permission once (see README). Also switchable with the URL: ?mic  (and ?mic=0 to force off).
   mic: true,
 
-  // Small dim line at the bottom centre. Set to "" to hide it. Letters are shown in capitals; @ and _ work for a handle, e.g. "@specific.impulse".
-  instagram: "Follow the DJ on Instagram: Specific Impulse"
+  // Small dim Instagram icon + handle at the bottom centre, e.g. "@specific.impulse" (lowercase is kept as typed). Set to "" to hide both.
+  instagram: "@specific.impulse"
 };

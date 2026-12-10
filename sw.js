@@ -1,5 +1,5 @@
 /* Offline cache: network first, falls back to the cached copy so a reload without wifi still works. */
-const CACHE = 'fslrg-dj-v2';
+const CACHE = 'fslrg-dj-v3';
 const FILES = ['./', 'index.html', 'config.js', 'logo-bitmap.js', 'planes-sprites.js', 'main.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()).catch(() => {})); });
 self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
