@@ -9,7 +9,7 @@ window.FSLRG_CONFIG = {
   djName: "Specific Impulse",     // big line (letters A-Z, 0-9 and . , - ! ' & : / ? + are supported)
   title:  "Christmas Party",      // small line above the DJ name
 
-  brightness: 1.0,                // global dimmer, 0.1 (darker) ... 1.5 (brighter). 1.0 = peak ~27 % grey
+  brightness: 1.5,                // global dimmer, 0.1 (darker) ... 1.5 (brighter). 1.0 = peak ~29 % grey, 1.5 = peak ~44 %
 
   // Colours (hex). Cold ice-teal for everything + one muted warm accent.
   // Don't go above ~#4b4b4b-ish per channel unless you really want it brighter.

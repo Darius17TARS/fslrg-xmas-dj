@@ -12,7 +12,7 @@
 
   /* ---------- config ---------- */
   var DEFAULTS = {
-    djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1,
+    djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1.5,
     colors: { ice: '#304a4b', accent: '#4a2c28', bg: '#020304' },
     snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, mic: false
   };
@@ -307,9 +307,10 @@
     var xx = x - gdx;
     return Math.round(H - 11 + 2.2 * Math.sin(xx / 29) + 1.5 * Math.sin(xx / 11 + 1));
   }
-  function tri(cx, ya, yb, hwb, c, fillC) {
-    var y, prev = 0, hw, x;
+  function tri(cx0, ya, yb, hwb, c, fillC, sh) {
+    var y, prev = 0, hw, cx;
     for (y = ya; y <= yb; y++) {
+      cx = cx0 + (sh ? sh(y) : 0);
       hw = Math.round(hwb * (y - ya) / Math.max(1, yb - ya));
       if (fillC !== undefined) hline(cx - hw, cx + hw, y, fillC);
       if (y === yb) hline(cx - hw, cx + hw, y, c);
@@ -317,8 +318,9 @@
       prev = hw;
     }
   }
-  function drawTree(cx, base, h, tiers, u, seed, lineC) {
+  function drawTree(cx, base, h, tiers, u, seed, lineC, lean) {
     var step = h / (tiers + 1), i, trunk = 3, bottom = base - trunk, top = bottom - h;
+    var sh = lean ? function (y) { return Math.round(lean * Math.pow(Math.max(0, (base - y) / h), 1.6)); } : null;   // bass lean: pixel-snapped shear, base stays put
     // trunk
     px(cx - 1, base - 1, C.low); px(cx + 1, base - 1, C.low); px(cx - 1, base - 2, C.low); px(cx + 1, base - 2, C.low); px(cx, base, C.low);
     hline(cx - 1, cx + 1, base - 3, C.low);
@@ -327,16 +329,18 @@
       ya = Math.round(top + i * step * 0.92);
       yb = Math.round(ya + step * 2.05);
       hwb = Math.round(step * (0.55 + 0.42 * i));
-      tri(cx, ya, yb, hwb, lineC || C.mid, C.bg);
+      tri(cx, ya, yb, hwb, lineC || C.mid, C.bg, sh);
       // ornaments on the tier edge, slow 3-step breathing (period 20-40 s)
       var oy = Math.round(ya + (yb - ya) * 0.62), ohw = Math.round(hwb * 0.62);
       var q1 = 0.5 + 0.5 * Math.sin(TAU * ((3 + ((i + seed) % 3)) * u + 0.31 * i + 0.17 * seed));
       var q2 = 0.5 + 0.5 * Math.sin(TAU * ((4 + ((i + seed + 1) % 3)) * u + 0.53 * i + 0.41 * seed));
-      px(cx - ohw + 1, oy, q1 < 0.34 ? C.accLow : (q1 < 0.67 ? C.accMid : C.acc));
-      px(cx + ohw - 1, oy, q2 < 0.34 ? C.accLow : (q2 < 0.67 ? C.accMid : C.acc));
+      var osh = sh ? sh(oy) : 0;
+      px(cx + osh - ohw + 1, oy, q1 < 0.34 ? C.accLow : (q1 < 0.67 ? C.accMid : C.acc));
+      px(cx + osh + ohw - 1, oy, q2 < 0.34 ? C.accLow : (q2 < 0.67 ? C.accMid : C.acc));
     }
     // topper star
     var ty = Math.round(top) - 3;
+    cx += sh ? sh(ty) : 0;
     px(cx, ty, C.acc); px(cx - 1, ty + 1, C.accMid); px(cx + 1, ty + 1, C.accMid); px(cx, ty + 2, C.accMid); px(cx, ty + 1, C.acc);
     px(cx - 1, ty, C.accLow); px(cx + 1, ty, C.accLow);
   }
@@ -423,6 +427,8 @@
     var u = frac(t / BASE);                 // periodic: u(t=LOOP) wraps to exactly 0
     var dtime = (T_OVERRIDE !== null ? T_OVERRIDE : (DEMO ? Date.now() / 1000 * 60 : Date.now() / 1000));
     var mB = mic.b, mM = mic.m, mH = mic.h, mL = mic.l;
+    var mHM = Math.min(1, Math.max(mH, mM * 0.8));         // mids/highs drive the stars
+    var micAct = mB > 0.003 || mHM > 0.003 || mL > 0.003;
     var dC = lissa(dtime, 1020, 1560, 0.10, 0.62, 6, 4);   // logo + text
     var dS = lissa(dtime, 1380, 1860, 0.45, 0.20, 4, 3);   // sky
     var dT = lissa(dtime, 1740, 1140, 0.80, 0.35, 5, 2);   // ground + trees
@@ -441,14 +447,18 @@
       var q = 0.5 + 0.5 * Math.sin(TAU * (st.k * u + st.ph));
       var lv = q < 0.34 ? 0 : (q < 0.67 ? 1 : 2);
       var sx = st.x + dS[0], sy = st.y + dS[1];
-      var sb = mH * 0.7;
+      var sb = Math.min(1, mHM * 1.15);
+      if (micAct && mHM > 0.01) {                          // stars bob / drift with mids + highs (pixel-snapped)
+        sy += Math.round(Math.sin(mic.st + st.ph * TAU) * mHM * (st.kind ? 3.2 : 2.2));
+        sx += Math.round(Math.cos(mic.st * 0.7 + st.ph * 5.1) * mHM * 1.4);
+      }
       if (st.kind === 1) {
         c = lv === 2 ? C.hi : (lv === 1 ? C.mid : C.low);
         px(sx, sy, lerpC(c, C.ice, sb));
-        var arm = lerpC(lv === 2 ? C.low : C.faint, C.mid, sb);
+        var arm = lerpC(lv === 2 ? C.low : C.faint, C.hi, sb);
         px(sx - 1, sy, arm); px(sx + 1, sy, arm); px(sx, sy - 1, arm); px(sx, sy + 1, arm);
       } else {
-        px(sx, sy, lerpC(lv === 0 ? C.faint : (lv === 1 ? C.low : C.mid), C.hi, sb));
+        px(sx, sy, lerpC(lv === 0 ? C.faint : (lv === 1 ? C.low : C.mid), C.ice, sb));
       }
     }
 
@@ -470,6 +480,7 @@
       var s = frac(u + 0.18);
       var sdx = (s - 0.5) * (2 * span);
       var sxp = Math.round(cxm + sdx - 7), syp = Math.round(arcY(sdx) - 5);
+      if (mL > 0.01) { syp += Math.round(Math.sin(mic.st * 0.6) * mL * 2.4); sxp += Math.round(Math.cos(mic.st * 0.45) * mL * 1.6); }
       var bl = 0.5 + 0.5 * Math.sin(TAU * (5 * u));
       var lightC = bl < 0.5 ? C.accMid : C.acc;
       sprite(SAT, { '#': C.mid, '+': C.low, 'a': lightC }, sxp, syp);
@@ -483,6 +494,7 @@
       var f = flakes[i];
       var fy = frac(f.y + f.cyc * u + f.cyc * micSnow) * (H + 8) - 4;
       var fx = f.x + f.sa * Math.sin(TAU * (f.sk * u + f.sp));
+      if (mB > 0.01) fx += Math.sin(mic.gu + f.sp * 2) * mB * 9 * (f.cyc / 3) + mB * Math.sin(mic.gu * 0.5) * 4 * (f.cyc / 3);   // bass gusts
       if (f.plus) {
         px(fx, fy, f.col); px(fx - 1, fy, C.low); px(fx + 1, fy, C.low); px(fx, fy - 1, C.low); px(fx, fy + 1, C.low);
       } else px(fx, fy, f.col);
@@ -490,8 +502,18 @@
 
     // --- ground + trees ---
     var gdx = dT[0], gdy = dT[1];
-    var gC = lerpC(C.faint, C.mid, mB * 0.9), gC2 = lerpC(C.bg, C.low, mB * 0.6);
-    for (x = -2; x < W + 2; x++) { var gy = groundY(x, gdx) + gdy; px(x, gy, gC); if (mB > 0.04) px(x, gy + 1, gC2); }
+    var gC = lerpC(C.faint, C.ice, mB), gC2 = lerpC(C.bg, C.mid, mB * 0.8);
+    function rip(xx) {                                     // equalizer-like ripple: bass = long slow wave, mids / highs = shorter faster waves
+      if (!(mB > 0.01 || mM > 0.01 || mH > 0.01)) return 0;
+      return Math.round(mB * 2.6 * Math.sin(xx / 15 - mic.r1) + mM * 1.5 * Math.sin(xx / 6.5 + mic.r2) + mH * 1.0 * Math.sin(xx / 3.2 - mic.r3));
+    }
+    var pgy = null;
+    for (x = -2; x < W + 2; x++) {
+      var gy = groundY(x, gdx) + gdy + rip(x);
+      px(x, gy, gC); if (mB > 0.04) px(x, gy + 1, gC2);
+      if (pgy !== null && Math.abs(gy - pgy) > 1) { var yy, ya2 = Math.min(gy, pgy) + 1, yb2 = Math.max(gy, pgy) - 1; for (yy = ya2; yy <= yb2; yy++) px(x, yy, gC); }   // keep the line connected
+      pgy = gy;
+    }
     if (CFG.trees) {
       var narrow = W < 400;
       var big = Math.round(Math.min(H * 0.27, W * (narrow ? 0.25 : 0.30))), small = Math.round(big * 0.66);
@@ -504,15 +526,27 @@
       ];
       for (i = 0; i < defs.length; i++) {
         var tcx = Math.round(W * defs[i][0]) + gdx;
-        drawTree(tcx, groundY(tcx, gdx) + gdy + 1, defs[i][1], defs[i][2], u, defs[i][3], lerpC(C.mid, C.hi, mB * 0.7));
+        var lean = mB > 0.02 ? Math.sin(mic.sw + defs[i][3] * 1.7) * mB * (defs[i][1] * 0.075 + 1) : 0;   // lean grows with tree size
+        drawTree(tcx, groundY(tcx, gdx) + gdy + 1 + rip(tcx), defs[i][1], defs[i][2], u, defs[i][3], lerpC(C.mid, C.ice, mB), Math.abs(lean) < 0.5 ? 0 : lean);
       }
     }
 
     // --- logo + text (always on top) ---
     var ox = dC[0], oy = dC[1];
-    if (L.logo) drawLogo(L.logo.rows, L.logo.x + ox, L.logo.y + oy, lerpC(C.hi, C.ice, mL * 0.9), lerpC(C.faint, C.low, mL * 0.8));
+    if (L.logo) {
+      drawLogo(L.logo.rows, L.logo.x + ox, L.logo.y + oy, lerpC(C.hi, C.ice, mL), lerpC(C.faint, C.mid, mL));
+      if (mL > 0.04) {                                     // dashed halo ring that breathes outwards and slowly turns with the sound
+        var hs = L.logo.rows.length, hcx = L.logo.x + ox + (hs - 1) / 2, hcy = L.logo.y + oy + (hs - 1) / 2;
+        var hr = hs / 2 + 3 + Math.round(mL * 4), hc = lerpC(C.bg, C.mid, Math.min(1, mL * 1.1)), ha, hn = Math.ceil(TAU * hr * 1.5);
+        for (k = 0; k < hn; k++) {
+          ha = k / hn * TAU;
+          if (Math.floor((ha + mic.r1) / TAU * 36) % 2 === 0) px(hcx + Math.cos(ha) * hr, hcy + Math.sin(ha) * hr, hc);
+        }
+      }
+    }
+    var nameOy = oy - mic.bounce;
     for (i = 0; i < L.title.length; i++) drawText(L.title[i].s, L.title[i].x + ox, L.title[i].y + oy, L.title[i].sc, L.title[i].tr, C.accMid);
-    for (i = 0; i < L.name.length; i++) drawText(L.name[i].s, L.name[i].x + ox, L.name[i].y + oy, L.name[i].sc, L.name[i].tr, C.ice);
+    for (i = 0; i < L.name.length; i++) drawText(L.name[i].s, L.name[i].x + ox, L.name[i].y + nameOy, L.name[i].sc, L.name[i].tr, C.ice);
 
     if (DEMO) {                                // tiny dim corner label (demo only)
       drawText('DEMO', 6, 6, 1, 2, C.low);
@@ -526,7 +560,7 @@
   }
 
   /* ---------- optional microphone reactivity (off by default: ?mic or config mic:true) ---------- */
-  var mic = { on: false, b: 0, m: 0, h: 0, l: 0 }, micSnow = 0;
+  var mic = { on: false, b: 0, m: 0, h: 0, l: 0, sw: 0, gu: 0, st: 0, r1: 0, r2: 0, r3: 0, bounce: 0 }, micSnow = 0, micForce = null, bounceHold = 0;
   var micCtx = null, micAn = null, micData = null, micTried = 0, micBusy = false, micNorm = [{ lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }];
   function micStart() {
     if (!MIC_WANTED || micBusy || mic.on) return;
@@ -571,17 +605,31 @@
           nz.lo += (raw[i] - nz.lo) * (raw[i] < nz.lo ? Math.min(1, dt / 0.5) : Math.min(1, dt / 25));
           nz.pk = Math.max(raw[i], nz.pk - dt * 0.01);
           if (nz.pk < nz.lo + 0.12) nz.pk = nz.lo + 0.12;
-          out[i] = Math.max(0, Math.min(1, (raw[i] - nz.lo - 0.02) / (nz.pk - nz.lo)));
+          out[i] = Math.pow(Math.max(0, Math.min(1, (raw[i] - nz.lo - 0.02) / (nz.pk - nz.lo))), 1.5);   // gamma widens the swing between beats
         }
         tb = out[0]; tm = out[1]; th = out[2];
       }
     } catch (e) { tb = tm = th = 0; }
-    function sm(cur, tgt) { var tau = tgt > cur ? 0.35 : 1.0; return cur + (tgt - cur) * (1 - Math.exp(-dt / tau)); }   // attack 0.35 s, release 1.0 s
-    mic.b = sm(mic.b, tb); mic.m = sm(mic.m, tm); mic.h = sm(mic.h, th);
-    mic.l = sm(mic.l, Math.min(1, (tb + tm + th) / 2));
-    micSnow = (micSnow + dt * mic.b * 0.02) % 1;               // bass nudges the snow speed (whole-cycle wrap, no jump)
+    function sm(cur, tgt) { if (tgt === 0 && cur < 0.004) return 0; var tau = tgt > cur ? 0.15 : 0.6; return cur + (tgt - cur) * (1 - Math.exp(-dt / tau)); }   // attack 0.15 s, release 0.6 s
+    if (micForce) { mic.b = micForce.b; mic.m = micForce.m; mic.h = micForce.h; mic.l = micForce.l; }   // test hook only
+    else {
+      mic.b = sm(mic.b, tb); mic.m = sm(mic.m, tm); mic.h = sm(mic.h, th);
+      mic.l = sm(mic.l, Math.min(1, (tb + tm + th) / 2));
+    }
+    if (mic.b > 0.02) micSnow = (micSnow + dt * mic.b * 0.02) % 1;   // bass nudges the snow speed (whole-cycle wrap, no jump)
+    else if (micSnow > 0) { micSnow += dt * 0.015; if (micSnow >= 1) micSnow = 0; }   // when quiet, finish the current whole cycle and return to the exact normal loop
+    // motion phases (continuous; amplitudes are the smoothed levels, so motion eases in and out with the sound)
+    mic.sw = (mic.sw + dt * 2.6) % TAU;                        // tree sway ~0.4 Hz
+    mic.gu = (mic.gu + dt * 1.3) % (TAU * 2);                  // snow gusts
+    mic.st = (mic.st + dt * 2.0) % (TAU * 10);                 // star bob
+    mic.r1 = (mic.r1 + dt * 2.4) % TAU; mic.r2 = (mic.r2 + dt * 3.6) % TAU; mic.r3 = (mic.r3 + dt * 5.2) % TAU;   // ground ripple
+    bounceHold = Math.max(0, bounceHold - dt);                 // DJ name: 1 px hop on strong beats, with hysteresis + hold
+    if (mic.b > 0.6 && !mic.bounce && bounceHold === 0) { mic.bounce = 1; bounceHold = 0.22; }
+    else if (mic.b < 0.4 && mic.bounce && bounceHold === 0) { mic.bounce = 0; bounceHold = 0.22; }
+    if (mic.b < 0.01 && mic.m < 0.01 && mic.h < 0.01) mic.bounce = 0;
   }
-  window.__mic = function () { return { on: mic.on, state: micCtx ? micCtx.state : null, b: mic.b, m: mic.m, h: mic.h, l: mic.l }; };
+  window.__mic = function () { return { on: mic.on, state: micCtx ? micCtx.state : null, b: mic.b, m: mic.m, h: mic.h, l: mic.l, bounce: mic.bounce }; };
+  window.__micForce = function (v) { micForce = v || null; if (!v) { mic.b = mic.m = mic.h = mic.l = 0; mic.bounce = 0; } };   // verification hook
 
   /* ---------- time + loop ---------- */
   var lastDraw = 0, lastFrameAt = 0, errs = 0, raf = 0, lastMicAt = 0;
