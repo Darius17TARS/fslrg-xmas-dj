@@ -1,10 +1,11 @@
 /* FSLRG Christmas Party - DJ screen. Pure canvas pixel art, no dependencies, no network.
-   Loop: every animated thing is a function of u = (t mod LOOP) / LOOP, using only INTEGER cycle counts,
-   so frame(u=0) === frame(u=1) and nothing ever accumulates. Burn-in drift is a separate, very slow Lissajous. */
+   Loop: LOOP = 480 s. Calm scenery repeats every 120 s (u = frac(t/120), INTEGER cycle counts only); the plane passes are
+   fixed events inside the 480 s window and are all off-screen at t=0 and t=480, so frame(0) === frame(480) and nothing accumulates. Burn-in drift is a separate, very slow Lissajous. */
 (function () {
   'use strict';
 
-  var LOOP = 120;                         // seconds, one seamless loop
+  var LOOP = 480;                         // seconds, one seamless loop (8 min): scenery repeats every 120 s, planes fit in 480 s
+  var BASE = 120;                         // period of the calm scenery
   var TAU = Math.PI * 2;
   var TARGET_ROWS = 270;                  // logical canvas is ~270 px on its short side
   var FRAME_MS = 45;                      // ~22 fps is plenty for slow pixel art
@@ -13,7 +14,7 @@
   var DEFAULTS = {
     djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1,
     colors: { ice: '#304a4b', accent: '#4a2c28', bg: '#020304' },
-    snow: 1, stars: 1, trees: true, satellite: true, rocket: true
+    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, mic: false
   };
   var CFG = (function () {
     var u = (typeof window.FSLRG_CONFIG === 'object' && window.FSLRG_CONFIG) || {};
@@ -34,6 +35,9 @@
     try { new URLSearchParams(location.search).forEach(function (v, k) { o[k] = v; }); } catch (e) {}
     return o;
   })();
+  var DEMO = params.demo !== undefined && params.demo !== '0' && params.demo !== 'false';
+  var DEMO_SPEED = 4, DEMO_T0 = Date.now();
+  var MIC_WANTED = (params.mic !== undefined) ? (params.mic !== '0' && params.mic !== 'false') : (CFG.mic === true);
   var T_OVERRIDE = (params.t !== undefined && params.t !== '' && isFinite(Number(params.t))) ? Number(params.t) : null;
   var NO_DRIFT = params.drift === '0';
 
@@ -198,11 +202,11 @@
   function logoBitmap(size) {
     try { var all = window.FSLRG_LOGOS; return all && all[String(size)] || null; } catch (e) { return null; }
   }
-  function drawLogo(rows, x0, y0) {
+  function drawLogo(rows, x0, y0, c1, c2) {
     var y, x, ch;
     for (y = 0; y < rows.length; y++) for (x = 0; x < rows[y].length; x++) {
       ch = rows[y].charAt(x);
-      if (ch === '1') px(x0 + x, y0 + y, C.hi); else if (ch === '2') px(x0 + x, y0 + y, C.faint);
+      if (ch === '1') px(x0 + x, y0 + y, c1); else if (ch === '2') px(x0 + x, y0 + y, c2);
     }
   }
 
@@ -313,7 +317,7 @@
       prev = hw;
     }
   }
-  function drawTree(cx, base, h, tiers, u, seed) {
+  function drawTree(cx, base, h, tiers, u, seed, lineC) {
     var step = h / (tiers + 1), i, trunk = 3, bottom = base - trunk, top = bottom - h;
     // trunk
     px(cx - 1, base - 1, C.low); px(cx + 1, base - 1, C.low); px(cx - 1, base - 2, C.low); px(cx + 1, base - 2, C.low); px(cx, base, C.low);
@@ -323,7 +327,7 @@
       ya = Math.round(top + i * step * 0.92);
       yb = Math.round(ya + step * 2.05);
       hwb = Math.round(step * (0.55 + 0.42 * i));
-      tri(cx, ya, yb, hwb, C.mid, C.bg);
+      tri(cx, ya, yb, hwb, lineC || C.mid, C.bg);
       // ornaments on the tier edge, slow 3-step breathing (period 20-40 s)
       var oy = Math.round(ya + (yb - ya) * 0.62), ohw = Math.round(hwb * 0.62);
       var q1 = 0.5 + 0.5 * Math.sin(TAU * ((3 + ((i + seed) % 3)) * u + 0.31 * i + 0.17 * seed));
@@ -356,10 +360,69 @@
     '..f..'
   ];
 
+  /* ---------- plane passes: fixed events inside the 480 s loop (start s, duration d in loop seconds) ---------- */
+  var EVENTS_PROD = [
+    { k: 'air', s: 48,  d: 46, dir: 1,  alt: 0.15 },     // airliner every 4 min, alternating direction/altitude
+    { k: 'sr',  s: 186, d: 15, dir: -1, alt: 0.115 },    // SR-71 once per 8 min, fast
+    { k: 'air', s: 288, d: 46, dir: -1, alt: 0.205 }
+  ];
+  var EVENTS_DEMO = [                                      // demo clock runs 4x: 120 s demo cycle shows every pass
+    { k: 'air', s: 24,  d: 60, dir: 1,  alt: 0.15 },
+    { k: 'sr',  s: 120, d: 24, dir: -1, alt: 0.115 },
+    { k: 'air', s: 216, d: 60, dir: -1, alt: 0.205 },
+    { k: 'sr',  s: 312, d: 24, dir: 1,  alt: 0.115 }
+  ];
+  function lerpC(a, b, f) {
+    if (!(f > 0)) return a;
+    if (f > 1) f = 1;
+    var ar = a & 255, ag = (a >> 8) & 255, ab = (a >> 16) & 255, br = b & 255, bg = (b >> 8) & 255, bb = (b >> 16) & 255;
+    return ((255 << 24) | (Math.round(ab + (bb - ab) * f) << 16) | (Math.round(ag + (bg - ag) * f) << 8) | Math.round(ar + (br - ar) * f)) >>> 0;
+  }
+  function drawSpr(rows, map, xL, y, flip) {
+    var r, c, ch, w = rows[0].length;
+    for (r = 0; r < rows.length; r++) for (c = 0; c < w; c++) {
+      ch = rows[r].charAt(flip ? w - 1 - c : c);
+      if (ch !== '.' && map[ch] !== undefined) px(xL + c, y + r, map[ch]);
+    }
+  }
+  function drawPlanes(t, dsx, dsy) {
+    var sprites = window.FSLRG_PLANES;
+    if (!sprites) return;
+    var ev = DEMO ? EVENTS_DEMO : EVENTS_PROD, i, j;
+    var BL = DEMO ? 24 : 6;                              // soft 3-step nav-light breathing, 6 s real period
+    var bl = 0.5 + 0.5 * Math.sin(TAU * (t / BL));
+    var navC = bl < 0.34 ? C.accLow : (bl < 0.67 ? C.accMid : C.acc);
+    for (i = 0; i < ev.length; i++) {
+      var e = ev[i], isAir = e.k === 'air';
+      if ((isAir && !CFG.airliner) || (!isAir && !CFG.sr71)) continue;
+      var p = (t - e.s) / e.d;
+      if (p < 0 || p > 1) continue;
+      var spr = isAir ? sprites.airliner : sprites.sr71;
+      if (!spr) continue;
+      var sw = spr[0].length, sh = spr.length, trail = isAir ? 38 : 26;
+      var ymax = L.bbox.y0 - 10 - sh; if (ymax < 4) ymax = 4;
+      var y = Math.max(3, Math.min(Math.round(H * e.alt), ymax)) + dsy;
+      var xL, flip = e.dir < 0;
+      if (!flip) xL = Math.round(-sw + p * (W + sw + trail + 4));
+      else xL = Math.round(W - p * (W + sw + trail + 4));
+      xL += 0 * dsx;
+      var ty = y + (isAir ? 7 : 8);
+      for (j = 1; j <= trail; j++) {                      // faint trail (contrail / exhaust), dotted
+        if (j % 3 === 0) continue;
+        var tc = isAir ? (j < 14 ? C.faint : C.ghost) : (j < 4 ? C.accLow : (j < 12 ? C.faint : C.ghost));
+        px(flip ? xL + sw - 1 + j : xL - j, ty, tc);
+      }
+      var map = isAir ? { '#': C.mid, '+': C.ghost, 'w': C.low, 'a': navC, 'f': C.acc }
+                      : { '#': C.mid, '+': C.ghost, 'w': C.low, 'a': navC, 'f': C.acc };
+      drawSpr(spr, map, xL, y, flip);
+    }
+  }
+
   function draw(t) {
     if (!buf) return;
-    var u = frac(t / LOOP);                 // periodic: u(t=LOOP) wraps to exactly 0
-    var dtime = (T_OVERRIDE !== null ? T_OVERRIDE : Date.now() / 1000);
+    var u = frac(t / BASE);                 // periodic: u(t=LOOP) wraps to exactly 0
+    var dtime = (T_OVERRIDE !== null ? T_OVERRIDE : (DEMO ? Date.now() / 1000 * 60 : Date.now() / 1000));
+    var mB = mic.b, mM = mic.m, mH = mic.h, mL = mic.l;
     var dC = lissa(dtime, 1020, 1560, 0.10, 0.62, 6, 4);   // logo + text
     var dS = lissa(dtime, 1380, 1860, 0.45, 0.20, 4, 3);   // sky
     var dT = lissa(dtime, 1740, 1140, 0.80, 0.35, 5, 2);   // ground + trees
@@ -378,13 +441,14 @@
       var q = 0.5 + 0.5 * Math.sin(TAU * (st.k * u + st.ph));
       var lv = q < 0.34 ? 0 : (q < 0.67 ? 1 : 2);
       var sx = st.x + dS[0], sy = st.y + dS[1];
+      var sb = mH * 0.7;
       if (st.kind === 1) {
         c = lv === 2 ? C.hi : (lv === 1 ? C.mid : C.low);
-        px(sx, sy, c);
-        var arm = lv === 2 ? C.low : C.faint;
+        px(sx, sy, lerpC(c, C.ice, sb));
+        var arm = lerpC(lv === 2 ? C.low : C.faint, C.mid, sb);
         px(sx - 1, sy, arm); px(sx + 1, sy, arm); px(sx, sy - 1, arm); px(sx, sy + 1, arm);
       } else {
-        px(sx, sy, lv === 0 ? C.faint : (lv === 1 ? C.low : C.mid));
+        px(sx, sy, lerpC(lv === 0 ? C.faint : (lv === 1 ? C.low : C.mid), C.hi, sb));
       }
     }
 
@@ -411,10 +475,13 @@
       sprite(SAT, { '#': C.mid, '+': C.low, 'a': lightC }, sxp, syp);
     }
 
+    // --- planes (airliner + SR-71), behind snow and text ---
+    drawPlanes(t, dS[0], dS[1]);
+
     // --- snow (behind text) ---
     for (i = 0; i < flakes.length; i++) {
       var f = flakes[i];
-      var fy = frac(f.y + f.cyc * u) * (H + 8) - 4;
+      var fy = frac(f.y + f.cyc * u + f.cyc * micSnow) * (H + 8) - 4;
       var fx = f.x + f.sa * Math.sin(TAU * (f.sk * u + f.sp));
       if (f.plus) {
         px(fx, fy, f.col); px(fx - 1, fy, C.low); px(fx + 1, fy, C.low); px(fx, fy - 1, C.low); px(fx, fy + 1, C.low);
@@ -423,7 +490,8 @@
 
     // --- ground + trees ---
     var gdx = dT[0], gdy = dT[1];
-    for (x = -2; x < W + 2; x++) px(x, groundY(x, gdx) + gdy, C.faint);
+    var gC = lerpC(C.faint, C.mid, mB * 0.9), gC2 = lerpC(C.bg, C.low, mB * 0.6);
+    for (x = -2; x < W + 2; x++) { var gy = groundY(x, gdx) + gdy; px(x, gy, gC); if (mB > 0.04) px(x, gy + 1, gC2); }
     if (CFG.trees) {
       var narrow = W < 400;
       var big = Math.round(Math.min(H * 0.27, W * (narrow ? 0.25 : 0.30))), small = Math.round(big * 0.66);
@@ -436,23 +504,89 @@
       ];
       for (i = 0; i < defs.length; i++) {
         var tcx = Math.round(W * defs[i][0]) + gdx;
-        drawTree(tcx, groundY(tcx, gdx) + gdy + 1, defs[i][1], defs[i][2], u, defs[i][3]);
+        drawTree(tcx, groundY(tcx, gdx) + gdy + 1, defs[i][1], defs[i][2], u, defs[i][3], lerpC(C.mid, C.hi, mB * 0.7));
       }
     }
 
     // --- logo + text (always on top) ---
     var ox = dC[0], oy = dC[1];
-    if (L.logo) drawLogo(L.logo.rows, L.logo.x + ox, L.logo.y + oy);
+    if (L.logo) drawLogo(L.logo.rows, L.logo.x + ox, L.logo.y + oy, lerpC(C.hi, C.ice, mL * 0.9), lerpC(C.faint, C.low, mL * 0.8));
     for (i = 0; i < L.title.length; i++) drawText(L.title[i].s, L.title[i].x + ox, L.title[i].y + oy, L.title[i].sc, L.title[i].tr, C.accMid);
     for (i = 0; i < L.name.length; i++) drawText(L.name[i].s, L.name[i].x + ox, L.name[i].y + oy, L.name[i].sc, L.name[i].tr, C.ice);
+
+    if (DEMO) {                                // tiny dim corner label (demo only)
+      drawText('DEMO', 6, 6, 1, 2, C.low);
+      if (MIC_WANTED) {
+        drawText(mic.on ? 'MIC' : 'MIC OFF', 6, 16, 1, 2, C.faint);
+        if (mic.on) { var bars = [mB, mM, mH], bi, bx; for (bi = 0; bi < 3; bi++) { hline(6, 6 + 3 + Math.round(bars[bi] * 20), 27 + bi * 3, C.low); } }
+      }
+    }
 
     ctx.putImageData(img, 0, 0);
   }
 
+  /* ---------- optional microphone reactivity (off by default: ?mic or config mic:true) ---------- */
+  var mic = { on: false, b: 0, m: 0, h: 0, l: 0 }, micSnow = 0;
+  var micCtx = null, micAn = null, micData = null, micTried = 0, micBusy = false, micNorm = [{ lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }];
+  function micStart() {
+    if (!MIC_WANTED || micBusy || mic.on) return;
+    var now = Date.now(); if (now - micTried < 20000) return; micTried = now;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      micBusy = true;
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+        try {
+          micCtx = new AC();
+          var src = micCtx.createMediaStreamSource(stream);
+          micAn = micCtx.createAnalyser(); micAn.fftSize = 1024; micAn.smoothingTimeConstant = 0.55; micAn.minDecibels = -85; micAn.maxDecibels = -25;
+          src.connect(micAn);                                 // analyser only: never connected to the speakers
+          micData = new Uint8Array(micAn.frequencyBinCount);
+          mic.on = true;
+          stream.getTracks().forEach(function (tr) { tr.onended = function () { mic.on = false; }; });
+          if (micCtx.state === 'suspended') micCtx.resume().catch(function () {});
+        } catch (e) { mic.on = false; }
+        micBusy = false;
+      }, function () { micBusy = false; });                   // denied / no device: stay silent, run normal mode
+    } catch (e) { micBusy = false; }
+  }
+  function micGesture() {
+    try { if (micCtx && micCtx.state === 'suspended') micCtx.resume().catch(function () {}); } catch (e) {}
+    micTried = 0; micStart();
+  }
+  function bandAvg(f0, f1) {
+    var binHz = micCtx.sampleRate / micAn.fftSize, a = Math.max(1, Math.floor(f0 / binHz)), b = Math.max(a + 1, Math.ceil(f1 / binHz)), s = 0, i;
+    b = Math.min(b, micData.length);
+    for (i = a; i < b; i++) s += micData[i];
+    return s / ((b - a) * 255);
+  }
+  function micUpdate(dt) {
+    var tb = 0, tm = 0, th = 0;
+    try {
+      if (mic.on && micAn && micCtx && micCtx.state === 'running') {
+        micAn.getByteFrequencyData(micData);
+        var raw = [bandAvg(35, 160), bandAvg(160, 2000), bandAvg(2000, 8000)], out = [0, 0, 0], i, nz;
+        for (i = 0; i < 3; i++) {                              // adaptive per-band floor / peak so any mic level works
+          nz = micNorm[i];
+          nz.lo += (raw[i] - nz.lo) * (raw[i] < nz.lo ? Math.min(1, dt / 0.5) : Math.min(1, dt / 25));
+          nz.pk = Math.max(raw[i], nz.pk - dt * 0.01);
+          if (nz.pk < nz.lo + 0.12) nz.pk = nz.lo + 0.12;
+          out[i] = Math.max(0, Math.min(1, (raw[i] - nz.lo - 0.02) / (nz.pk - nz.lo)));
+        }
+        tb = out[0]; tm = out[1]; th = out[2];
+      }
+    } catch (e) { tb = tm = th = 0; }
+    function sm(cur, tgt) { var tau = tgt > cur ? 0.35 : 1.0; return cur + (tgt - cur) * (1 - Math.exp(-dt / tau)); }   // attack 0.35 s, release 1.0 s
+    mic.b = sm(mic.b, tb); mic.m = sm(mic.m, tm); mic.h = sm(mic.h, th);
+    mic.l = sm(mic.l, Math.min(1, (tb + tm + th) / 2));
+    micSnow = (micSnow + dt * mic.b * 0.02) % 1;               // bass nudges the snow speed (whole-cycle wrap, no jump)
+  }
+  window.__mic = function () { return { on: mic.on, state: micCtx ? micCtx.state : null, b: mic.b, m: mic.m, h: mic.h, l: mic.l }; };
+
   /* ---------- time + loop ---------- */
-  var lastDraw = 0, lastFrameAt = 0, errs = 0, raf = 0;
+  var lastDraw = 0, lastFrameAt = 0, errs = 0, raf = 0, lastMicAt = 0;
   function currentTime() {
-    var t = (T_OVERRIDE !== null ? T_OVERRIDE : Date.now() / 1000);
+    var t = (T_OVERRIDE !== null ? T_OVERRIDE : (DEMO ? (Date.now() - DEMO_T0) / 1000 * DEMO_SPEED : Date.now() / 1000));
     return (T_OVERRIDE !== null && params.raw === '1') ? t : (((t % LOOP) + LOOP) % LOOP);
   }
   function frame(ts) {
@@ -460,9 +594,11 @@
     lastFrameAt = Date.now();
     try {
       if (ts - lastDraw < FRAME_MS) return;      // fixed ~22 fps cap; time is absolute so no dt integration to drift
+      var dt = lastDraw ? Math.min(0.1, Math.max(0.001, (ts - lastDraw) / 1000)) : 0.045;   // dt clamp
       lastDraw = ts;
+      if (MIC_WANTED) { micStart(); micUpdate(dt); }
       if (Math.abs((window.innerWidth || 0) - VW) > 0 || Math.abs((window.innerHeight || 0) - VH) > 0 || (window.devicePixelRatio || 1) !== DPR) { relayout(); return; }
-      if (T_OVERRIDE !== null && params.run !== '1') { if (frame.drawn) return; frame.drawn = true; }
+      if (T_OVERRIDE !== null && params.run !== '1' && !MIC_WANTED) { if (frame.drawn) return; frame.drawn = true; }
       draw(currentTime());
       errs = 0;
     } catch (e) {
@@ -483,9 +619,10 @@
       else { (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
     } catch (e) {}
   }
-  window.addEventListener('keydown', function (e) { if (e.key === 'f' || e.key === 'F') toggleFs(); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'f' || e.key === 'F') toggleFs(); micGesture(); });
   window.addEventListener('dblclick', toggleFs);
   window.addEventListener('click', function () {
+    micGesture();
     try { if (!document.fullscreenElement && !document.webkitFullscreenElement) toggleFs(); } catch (e) {}
   });
   window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -516,7 +653,7 @@
 
   // Debug / verification hook: render the loop at time t seconds (no mod), return nothing.
   window.__renderAt = function (t) { draw(t); };
-  window.__info = function () { return { W: W, H: H, S: S, loop: LOOP }; };
+  window.__info = function () { return { W: W, H: H, S: S, loop: LOOP, demo: DEMO, mic: MIC_WANTED }; };
 
   try { relayout(); } catch (e) { try { buf = null; canvas.getContext('2d').fillStyle = '#020304'; canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height); } catch (e2) {} }
   startLoop();

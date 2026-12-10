@@ -24,5 +24,11 @@ window.FSLRG_CONFIG = {
   stars: 1,
   trees: true,
   satellite: true,
-  rocket: true
+  rocket: true,
+  airliner: true,                 // an airliner crosses every ~4 min
+  sr71: true,                     // an SR-71 Blackbird crosses every ~8 min
+
+  // Microphone reactivity (OFF by default). Stars/ground/logo glow very softly with the music, snow drifts a bit faster with bass.
+  // Needs mic permission once (see README). Also switchable with the URL: ?mic  (and ?mic=0 to force off).
+  mic: false
 };
