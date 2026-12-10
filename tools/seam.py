@@ -12,8 +12,9 @@ with sync_playwright() as p:
             pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.goto(base + f"?{q}t=0&drift=0", wait_until='load'); pg.wait_for_timeout(300)
             res = {}
-            for t in [0, 480, 960, 120, 240, 1, 70, 192, 479.9]:
+            L = pg.evaluate('window.__info().loop')
+            for t in [0, L, 2*L, 120, 240, 1, 70, 192, L-0.1, 893, 899.6, 450]:
                 pg.evaluate(f"window.__renderAt({t})"); res[t] = pg.evaluate(JS)
-            print(('demo ' if q else 'prod '), f"{w}x{h}", 't0==t480:', res[0]==res[480], 't0==t960:', res[0]==res[960], ' t0!=t1:', res[0]!=res[1], ' t0!=t70:', res[0]!=res[70], 'errs', errs)
+            print(('demo ' if q else 'prod '), f"{w}x{h} loop={L}", 't0==tLOOP:', res[0]==res[L], 't0==t2LOOP:', res[0]==res[2*L], ' t0!=t1:', res[0]!=res[1], ' t0!=t70:', res[0]!=res[70], 'errs', errs)
             pg.close()
     b.close()

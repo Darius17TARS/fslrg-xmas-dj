@@ -1,10 +1,11 @@
 /* FSLRG Christmas Party - DJ screen. Pure canvas pixel art, no dependencies, no network.
-   Loop: LOOP = 480 s. Calm scenery repeats every 120 s (u = frac(t/120), INTEGER cycle counts only); the plane passes are
-   fixed events inside the 480 s window and are all off-screen at t=0 and t=480, so frame(0) === frame(480) and nothing accumulates. Burn-in drift is a separate, very slow Lissajous. */
+   Loop: LOOP = 1800 s (30 min). Calm scenery repeats every 120 s (u = frac(t/120), INTEGER cycle counts only); the plane passes
+   (airliner x7, SR-71 x4, head-on airliner x1) are fixed events inside the 1800 s window and are all off-screen at t=0 and t=1800,
+   so frame(0) === frame(1800) and nothing accumulates. Demo mode (?demo) uses a 600 s loop that runs 4x faster. Burn-in drift is a separate, very slow Lissajous. */
 (function () {
   'use strict';
 
-  var LOOP = 480;                         // seconds, one seamless loop (8 min): scenery repeats every 120 s, planes fit in 480 s
+  var LOOP = 1800;                        // seconds, one seamless loop (30 min = 15 x 120 s scenery); demo mode uses a 600 s loop
   var BASE = 120;                         // period of the calm scenery
   var TAU = Math.PI * 2;
   var TARGET_ROWS = 270;                  // logical canvas is ~270 px on its short side
@@ -14,7 +15,7 @@
   var DEFAULTS = {
     djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1.5,
     colors: { ice: '#304a4b', accent: '#4a2c28', bg: '#020304' },
-    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, mic: false
+    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, headOnPlane: true, mic: false
   };
   var CFG = (function () {
     var u = (typeof window.FSLRG_CONFIG === 'object' && window.FSLRG_CONFIG) || {};
@@ -37,6 +38,7 @@
   })();
   var DEMO = params.demo !== undefined && params.demo !== '0' && params.demo !== 'false';
   var DEMO_SPEED = 4, DEMO_T0 = Date.now();
+  if (DEMO) LOOP = 600;                   // demo: 600 loop-seconds / 4 = a 150 s demo cycle
   var MIC_WANTED = (params.mic !== undefined) ? (params.mic !== '0' && params.mic !== 'false') : (CFG.mic === true);
   var T_OVERRIDE = (params.t !== undefined && params.t !== '' && isFinite(Number(params.t))) ? Number(params.t) : null;
   var NO_DRIFT = params.drift === '0';
@@ -365,12 +367,14 @@
   ];
 
   /* ---------- plane passes: fixed events inside the 480 s loop (start s, duration d in loop seconds) ---------- */
-  var EVENTS_PROD = [
-    { k: 'air', s: 48,  d: 46, dir: 1,  alt: 0.15 },     // airliner every 4 min, alternating direction/altitude
-    { k: 'sr',  s: 186, d: 15, dir: -1, alt: 0.115 },    // SR-71 once per 8 min, fast
-    { k: 'air', s: 288, d: 46, dir: -1, alt: 0.205 }
-  ];
-  var EVENTS_DEMO = [                                      // demo clock runs 4x: 120 s demo cycle shows every pass
+  var EVENTS_PROD = (function () {
+    var ev = [], k;
+    for (k = 0; k < 7; k++) ev.push({ k: 'air', s: 48 + 240 * k, d: 46, dir: k % 2 ? -1 : 1, alt: k % 2 ? 0.205 : 0.15 });   // airliner every 4 min, alternating direction/altitude
+    for (k = 0; k < 4; k++) ev.push({ k: 'sr', s: 186 + 480 * k, d: 15, dir: k % 2 ? 1 : -1, alt: 0.115 });                   // SR-71 every 8 min, fast
+    return ev;
+  })();
+  var HEAD_PROD = { s: 880, d: 28 }, HEAD_DEMO = { s: 400, d: 120 };   // head-on airliner: once per 30 min (demo: once per demo cycle)
+  var EVENTS_DEMO = [                                      // demo clock runs 4x
     { k: 'air', s: 24,  d: 60, dir: 1,  alt: 0.15 },
     { k: 'sr',  s: 120, d: 24, dir: -1, alt: 0.115 },
     { k: 'air', s: 216, d: 60, dir: -1, alt: 0.205 },
@@ -420,6 +424,22 @@
                       : { '#': C.mid, '+': C.ghost, 'w': C.low, 'a': navC, 'f': C.acc };
       drawSpr(spr, map, xL, y, flip);
     }
+  }
+
+  function drawHeadOn(t, dsx, dsy) {
+    var stg = window.FSLRG_HEADON;
+    if (!CFG.headOnPlane || !stg || !stg.length) return;
+    var he = DEMO ? HEAD_DEMO : HEAD_PROD, p = (t - he.s) / he.d;
+    if (p < 0 || p > 1) return;
+    var span = Math.pow(250, Math.pow(p, 1.15)), idx = 0, i;          // wing span grows 1 px -> ~250 px, sprite stage = largest span <= that
+    for (i = 0; i < stg.length; i++) if (stg[i].span <= span) idx = i;
+    var rows = stg[idx].rows, w = rows[0].length, h = rows.length;
+    var q = Math.pow(p, 2.2);                                          // slow at first, then it rushes past up and to the right, out of frame
+    var lift = Math.pow(Math.max(0, (p - 0.9) / 0.1), 1.8);            // final sweep up and out of the top of the frame
+    var cx = W * 0.74 + (W * 0.97 - W * 0.74) * q + dsx, cy = H * 0.5 - H * 0.38 * q - H * 0.5 * lift + dsy;
+    var lineC = lerpC(C.low, C.hi, 0.25 + 0.75 * p);
+    var map = { '#': lineC, '+': C.ghost, 'L': lerpC(C.accLow, C.acc, Math.min(1, p * 1.2)), 'g': lerpC(C.bg, C.accLow, p * 0.7) };   // landing lights brighten gently, no flashing
+    drawSpr(rows, map, Math.round(cx - w / 2), Math.round(cy - h / 2), false);
   }
 
   function draw(t) {
@@ -488,6 +508,7 @@
 
     // --- planes (airliner + SR-71), behind snow and text ---
     drawPlanes(t, dS[0], dS[1]);
+    drawHeadOn(t, dS[0], dS[1]);
 
     // --- snow (behind text) ---
     for (i = 0; i < flakes.length; i++) {
