@@ -15,7 +15,7 @@
   var DEFAULTS = {
     djName: 'Specific Impulse', title: 'Christmas Party', brightness: 1.5,
     colors: { ice: '#304a4b', accent: '#4a2c28', bg: '#020304' },
-    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, headOnPlane: true, mic: false
+    snow: 1, stars: 1, trees: true, satellite: true, rocket: true, airliner: true, sr71: true, headOnPlane: true, mic: true, instagram: 'Follow the DJ on Instagram: Specific Impulse'
   };
   var CFG = (function () {
     var u = (typeof window.FSLRG_CONFIG === 'object' && window.FSLRG_CONFIG) || {};
@@ -109,7 +109,9 @@
     ':': ['.....', '.##..', '.##..', '.....', '.##..', '.##..', '.....'],
     '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
     '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
-    '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#']
+    '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#'],
+    '@': ['.###.', '#...#', '#.###', '#.#.#', '#.###', '#....', '.###.'],
+    '_': ['.....', '.....', '.....', '.....', '.....', '.....', '#####']
   };
   var FONT = {};
   Object.keys(FONT_SRC).forEach(function (ch) {
@@ -121,6 +123,9 @@
     var u = String(ch).toUpperCase();
     if (u === ' ') return null;
     return FONT[u] || FONT['?'];
+  }
+  function normText(s) {           // bitmap font is upper-case only (keep '_' so handles stay readable)
+    return String(s).replace(/_/g, '\u0001').toUpperCase().replace(/\u0001/g, '_');
   }
   function textWidth(s, sc, tr) {
     var w = 0, i, g;
@@ -155,7 +160,22 @@
   var canvas = document.getElementById('c');
   var ctx = null, img = null, buf = null;
   var W = 480, H = 270, S = 4, DPR = 1, VW = 0, VH = 0;
-  var L = null;            // layout
+  var L = null, textMask = null;   // layout + mask of text pixels (title, DJ name, instagram line) that the head-on plane must not cover
+  function markText(s, x, y, sc, tr) {
+    var i, g, cx = x, r, col, row, a, b, X, Y;
+    for (i = 0; i < s.length; i++) {
+      g = glyph(s.charAt(i));
+      if (!g) { cx += 3 * sc + tr; continue; }
+      for (r = 0; r < 7; r++) {
+        row = g.rows[r];
+        for (col = 0; col < g.w; col++) if (row.charAt(col + g.lo) === '#') for (a = -1; a <= sc; a++) for (b = -1; b <= sc; b++) {
+          X = cx + col * sc + a; Y = y + r * sc + b;
+          if (X >= 0 && Y >= 0 && X < W && Y < H) textMask[Y * W + X] = 1;
+        }
+      }
+      cx += g.w * sc + tr;
+    }
+  }
   var stars = [], flakes = [], pr = null;
 
   function rng(seed) {
@@ -204,6 +224,20 @@
   function logoBitmap(size) {
     try { var all = window.FSLRG_LOGOS; return all && all[String(size)] || null; } catch (e) { return null; }
   }
+  var textDx = 0, textDy = 0;
+  function drawSprTop(rows, map, xL, y) {          // like drawSpr but never touches text pixels (the DJ name / title stay fully readable)
+    var r, c, ch, w = rows[0].length, X, Y;
+    for (r = 0; r < rows.length; r++) for (c = 0; c < w; c++) {
+      ch = rows[r].charAt(c);
+      if (ch !== '.' && map[ch] !== undefined) {
+        X = Math.round(xL + c); Y = Math.round(y + r);
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        var MX = X - textDx, MY = Y - textDy;
+        if (MX >= 0 && MY >= 0 && MX < W && MY < H && textMask[MY * W + MX]) continue;
+        buf[Y * W + X] = map[ch];
+      }
+    }
+  }
   function drawLogo(rows, x0, y0, c1, c2) {
     var y, x, ch;
     for (y = 0; y < rows.length; y++) for (x = 0; x < rows[y].length; x++) {
@@ -242,6 +276,73 @@
       minX = Math.min(minX, cx - Math.floor(nw / 2)); maxX = Math.max(maxX, cx - Math.floor(nw / 2) + nw);
       y += nameLineH + 5;
     }
+    out.inst = null;
+    if (CFG.instagram) {
+      var ins = normText(CFG.instagram);
+      var minG = H, gx;
+      for (gx = 0; gx < W; gx += 2) minG = Math.min(minG, groundY(gx, 0));      // highest point of the ground line
+      var nb = top + total;
+      var lineH = 7, igap = 3;
+      // trees (same numbers as the drawing code) -> horizontal span of each tree at a given row
+      var narrowT = W < 400;
+      var bigT = Math.round(Math.min(H * 0.27, W * (narrowT ? 0.25 : 0.30))), smallT = Math.round(bigT * 0.66);
+      var tdefs = narrowT ? [[0.14, bigT, 4], [0.34, smallT, 3], [0.66, smallT, 3], [0.86, bigT, 4]]
+                          : [[0.085, bigT, 4], [0.175, smallT, 3], [0.825, smallT, 3], [0.915, bigT, 4]];
+      var treeSpans = function (y) { 
+        var spans = [], q, tcx, base, step, top, i, ya, yb, hwb, hw;
+        for (q = 0; q < tdefs.length; q++) {
+          tcx = Math.round(W * tdefs[q][0]); base = groundY(tcx, 0) + 1;
+          step = tdefs[q][1] / (tdefs[q][2] + 1); top = base - 3 - tdefs[q][1];
+          if (y >= Math.round(top) - 4 && y <= base + 1) { spans.push([tcx - 2, tcx + 2]); }
+          for (i = tdefs[q][2] - 1; i >= 0; i--) {
+            ya = Math.round(top + i * step * 0.92); yb = Math.round(ya + step * 2.05);
+            if (y < ya || y > yb) continue;
+            hwb = Math.round(step * (0.55 + 0.42 * i));
+            hw = Math.round(hwb * (y - ya) / Math.max(1, yb - ya));
+            spans.push([tcx - hw - 1, tcx + hw + 1]);
+          }
+        }
+        return spans;
+      };
+      var hitsTree = function (x0, x1, yTop, yBot) {
+        var y, sp, k, MX = 3, MY = 2;                   // margins for burn-in drift of text (+-6/4) and trees (+-5/2)
+        for (y = yTop - MY; y <= yBot + MY; y++) {
+          sp = treeSpans(y);
+          for (k = 0; k < sp.length; k++) if (x0 - MX <= sp[k][1] && x1 + MX >= sp[k][0]) return true;
+        }
+        return false;
+      };
+      var variants = [
+        { lines: fitLines(ins, W - 16, [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
+        { lines: fitLines(ins, Math.round(W * 0.62), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
+        { lines: fitLines(ins, Math.round(W * 0.42), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
+        { lines: fitLines(ins, Math.round(W * 0.30), [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]).lines, tr: 1 },
+        { lines: fitLines(ins, Math.round(W * 0.22), [{ sc: 1, tr: 0 }]).lines, tr: 0 }
+      ];
+      var best = null, vi, y, blk, ok, placed;
+      for (vi = 0; vi < variants.length && !best; vi++) {
+        var vl = variants[vi].lines, vtr = variants[vi].tr;
+        if (vl.some(function (l) { return textWidth(l, 1, vtr) > W - 16; })) continue;
+        blk = vl.length * lineH + (vl.length - 1) * igap;
+        var x0 = W, x1 = 0, lw;
+        vl.forEach(function (l) { lw = textWidth(l, 1, vtr); x0 = Math.min(x0, cx - Math.floor(lw / 2)); x1 = Math.max(x1, cx - Math.floor(lw / 2) + lw); });
+        var yLow = minG - 10 - 3 - blk + lineH;            // lowest allowed top line (above ground, drift head-room)
+        var yHigh = nb + 12;                              // highest allowed: below the DJ name
+        for (y = yLow; y >= yHigh; y--) {
+          if (!hitsTree(x0, x1, y, y + blk - lineH + 6)) { best = { lines: vl, tr: vtr, y: y }; break; }
+        }
+      }
+      if (!best) {                                          // fallback: the strip below the ground line (narrow / 4:3 screens)
+        var fl = fitLines(ins, W - 16, [{ sc: 1, tr: 1 }, { sc: 1, tr: 0 }]);
+        var maxG = 0;
+        for (gx = 0; gx < W; gx += 2) maxG = Math.max(maxG, groundY(gx, 0));
+        var fy0 = H - 8;                             // drift head-room
+        if (fy0 >= maxG + 3 && !fl.lines.some(function (l) { return textWidth(l, 1, fl.tr) > W - 16; }) && fl.lines.length === 1) best = { lines: fl.lines, tr: fl.tr, y: fy0 };
+      }
+      if (best) {
+        out.inst = { lines: best.lines.map(function (l, j) { var w2 = textWidth(l, 1, best.tr); return { s: l, x: cx - Math.floor(w2 / 2), y: best.y + j * (lineH + igap) }; }), sc: 1, tr: best.tr };
+      }
+    }
     out.bbox = { x0: minX, x1: maxX, y0: top, y1: top + total };
     return out;
   }
@@ -269,7 +370,7 @@
     ];
     layers.forEach(function (ly) {
       for (i = 0; i < ly.n; i++) {
-        flakes.push({ x: r() * W, y: r(), cyc: ly.cyc, sk: 3 + Math.floor(r() * 5), sa: 1.5 + r() * 2.5, sp: r(), col: C[ly.col], plus: ly.plus });
+        flakes.push({ x: r() * W, y: r(), cyc: ly.cyc, sk: 3 + Math.floor(r() * 5), sa: 1.5 + r() * 2.5, sp: r(), col: C[ly.col], plus: ly.plus, hide: r() < (ly.cyc >= 5 ? 0.9 : 0.75) });
       }
     });
     // arc for the satellite (follows the orbit)
@@ -295,6 +396,13 @@
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
     L = buildLayout();
+    textMask = new Uint8Array(W * H);
+    (function () {
+      var i, d;
+      for (i = 0; i < L.title.length; i++) { d = L.title[i]; markText(d.s, d.x, d.y, d.sc, d.tr); }
+      for (i = 0; i < L.name.length; i++) { d = L.name[i]; markText(d.s, d.x, d.y, d.sc, d.tr); }
+      if (L.inst) for (i = 0; i < L.inst.lines.length; i++) { d = L.inst.lines[i]; markText(d.s, d.x, d.y, L.inst.sc, L.inst.tr); }
+    })();
     buildScenery();
     lastDraw = 0;
     draw(currentTime());
@@ -439,7 +547,14 @@
     var cx = W * 0.74 + (W * 0.97 - W * 0.74) * q + dsx, cy = H * 0.5 - H * 0.38 * q - H * 0.5 * lift + dsy;
     var lineC = lerpC(C.low, C.hi, 0.25 + 0.75 * p);
     var map = { '#': lineC, '+': C.ghost, 'L': lerpC(C.accLow, C.acc, Math.min(1, p * 1.2)), 'g': lerpC(C.bg, C.accLow, p * 0.7) };   // landing lights brighten gently, no flashing
-    drawSpr(rows, map, Math.round(cx - w / 2), Math.round(cy - h / 2), false);
+    drawSprTop(rows, map, Math.round(cx - w / 2), Math.round(cy - h / 2));
+  }
+
+  function calmAt(x, y) {                                  // elliptical soft zone around logo + title + DJ name (generous margin)
+    var b = L.bbox, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    var rx = (b.x1 - b.x0) / 2 + 12, ry = (b.y1 - b.y0) / 2 + 14;
+    var dx = (x - cx) / rx, dy = (y - cy) / ry;
+    return dx * dx + dy * dy < 1;
   }
 
   function draw(t) {
@@ -508,7 +623,6 @@
 
     // --- planes (airliner + SR-71), behind snow and text ---
     drawPlanes(t, dS[0], dS[1]);
-    drawHeadOn(t, dS[0], dS[1]);
 
     // --- snow (behind text) ---
     for (i = 0; i < flakes.length; i++) {
@@ -516,6 +630,7 @@
       var fy = frac(f.y + f.cyc * u + f.cyc * micSnow) * (H + 8) - 4;
       var fx = f.x + f.sa * Math.sin(TAU * (f.sk * u + f.sp));
       if (mB > 0.01) fx += Math.sin(mic.gu + f.sp * 2) * mB * 9 * (f.cyc / 3) + mB * Math.sin(mic.gu * 0.5) * 4 * (f.cyc / 3);   // bass gusts
+      if (f.hide && calmAt(fx, fy)) continue;            // keep the logo / DJ-name area calm: most flakes are not drawn inside the soft zone
       if (f.plus) {
         px(fx, fy, f.col); px(fx - 1, fy, C.low); px(fx + 1, fy, C.low); px(fx, fy - 1, C.low); px(fx, fy + 1, C.low);
       } else px(fx, fy, f.col);
@@ -547,13 +662,14 @@
       ];
       for (i = 0; i < defs.length; i++) {
         var tcx = Math.round(W * defs[i][0]) + gdx;
-        var lean = mB > 0.02 ? Math.sin(mic.sw + defs[i][3] * 1.7) * mB * (defs[i][1] * 0.075 + 1) : 0;   // lean grows with tree size
-        drawTree(tcx, groundY(tcx, gdx) + gdy + 1 + rip(tcx), defs[i][1], defs[i][2], u, defs[i][3], lerpC(C.mid, C.ice, mB), Math.abs(lean) < 0.5 ? 0 : lean);
+        var lean = mic.tr > 0.02 ? Math.sin(mic.sw + defs[i][3] * 1.7) * mic.tr * (defs[i][1] * 0.04 + 0.6) : 0;   // lean grows with tree size
+        drawTree(tcx, groundY(tcx, gdx) + gdy + 1, defs[i][1], defs[i][2], u, defs[i][3], lerpC(C.mid, C.ice, mB), Math.abs(lean) < 0.5 ? 0 : lean);
       }
     }
 
     // --- logo + text (always on top) ---
     var ox = dC[0], oy = dC[1];
+    textDx = ox; textDy = oy;
     if (L.logo) {
       drawLogo(L.logo.rows, L.logo.x + ox, L.logo.y + oy, lerpC(C.hi, C.ice, mL), lerpC(C.faint, C.mid, mL));
       if (mL > 0.04) {                                     // dashed halo ring that breathes outwards and slowly turns with the sound
@@ -568,6 +684,9 @@
     var nameOy = oy - mic.bounce;
     for (i = 0; i < L.title.length; i++) drawText(L.title[i].s, L.title[i].x + ox, L.title[i].y + oy, L.title[i].sc, L.title[i].tr, C.accMid);
     for (i = 0; i < L.name.length; i++) drawText(L.name[i].s, L.name[i].x + ox, L.name[i].y + nameOy, L.name[i].sc, L.name[i].tr, C.ice);
+    if (L.inst) for (i = 0; i < L.inst.lines.length; i++) drawText(L.inst.lines[i].s, L.inst.lines[i].x + dT[0], L.inst.lines[i].y + dT[1], L.inst.sc, L.inst.tr, C.mid);
+
+    drawHeadOn(t, dS[0], dS[1]);   // head-on plane flies ABOVE the logo layer, but leaves the text alone
 
     if (DEMO) {                                // tiny dim corner label (demo only)
       drawText('DEMO', 6, 6, 1, 2, C.low);
@@ -581,7 +700,7 @@
   }
 
   /* ---------- optional microphone reactivity (off by default: ?mic or config mic:true) ---------- */
-  var mic = { on: false, b: 0, m: 0, h: 0, l: 0, sw: 0, gu: 0, st: 0, r1: 0, r2: 0, r3: 0, bounce: 0 }, micSnow = 0, micForce = null, bounceHold = 0;
+  var mic = { on: false, b: 0, m: 0, h: 0, l: 0, tr: 0, sw: 0, gu: 0, st: 0, r1: 0, r2: 0, r3: 0, bounce: 0 }, micSnow = 0, micForce = null, bounceHold = 0;
   var micCtx = null, micAn = null, micData = null, micTried = 0, micBusy = false, micNorm = [{ lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }, { lo: 0.2, pk: 0.4 }];
   function micStart() {
     if (!MIC_WANTED || micBusy || mic.on) return;
@@ -640,7 +759,8 @@
     if (mic.b > 0.02) micSnow = (micSnow + dt * mic.b * 0.02) % 1;   // bass nudges the snow speed (whole-cycle wrap, no jump)
     else if (micSnow > 0) { micSnow += dt * 0.015; if (micSnow >= 1) micSnow = 0; }   // when quiet, finish the current whole cycle and return to the exact normal loop
     // motion phases (continuous; amplitudes are the smoothed levels, so motion eases in and out with the sound)
-    mic.sw = (mic.sw + dt * 2.6) % TAU;                        // tree sway ~0.4 Hz
+    { var trTgt = mic.b, tauT = trTgt > mic.tr ? 0.6 : 1.5; mic.tr += (trTgt - mic.tr) * (1 - Math.exp(-dt / tauT)); if (trTgt === 0 && mic.tr < 0.004) mic.tr = 0; }   // trees: slow, calm envelope (attack 0.6 s, release 1.5 s)
+    mic.sw = (mic.sw + dt * 1.0) % TAU;                        // tree sway ~0.16 Hz
     mic.gu = (mic.gu + dt * 1.3) % (TAU * 2);                  // snow gusts
     mic.st = (mic.st + dt * 2.0) % (TAU * 10);                 // star bob
     mic.r1 = (mic.r1 + dt * 2.4) % TAU; mic.r2 = (mic.r2 + dt * 3.6) % TAU; mic.r3 = (mic.r3 + dt * 5.2) % TAU;   // ground ripple

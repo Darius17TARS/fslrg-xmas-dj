@@ -5,7 +5,7 @@ Shows the FSLRG logo, "Christmas Party" and the DJ name. Nothing else. Static si
 
 **Live:** https://darius17tars.github.io/fslrg-xmas-dj/
 **Demo** (every animation in 2 minutes, tiny "DEMO" label): https://darius17tars.github.io/fslrg-xmas-dj/?demo
-**With microphone reactivity:** https://darius17tars.github.io/fslrg-xmas-dj/?mic (can be combined: `?demo&mic`)
+**Microphone:** on by default on the plain URL; `?mic=0` turns it off (combine demo + mic: `?demo&mic`)
 
 ## Run it on the TV / projector
 1. Open the live URL (or open `index.html` locally) in Chrome/Edge/Firefox on the machine that drives the screen.
@@ -32,8 +32,8 @@ An airliner crosses about every 4 minutes (alternating direction and height, fai
 ## Demo mode (`?demo`)
 Same scene, clock runs 4x so the 150-second demo cycle (600 loop-seconds) shows the satellite (every 30 s), the rocket (every 30 s), two airliner passes, two SR-71 passes, the head-on airliner (30 s), twinkling, all snow layers, and the slow burn-in drift (sped up 60x). A tiny dim "DEMO" label sits in the top-left corner. Without `?demo` the calm production loop runs.
 
-## Microphone reactivity (optional, off by default)
-Enable with `?mic` in the URL or `mic: true` in `config.js` (`?mic=0` forces it off). The page listens through the browser microphone (analysis only, nothing is recorded, sent or played back) and reacts very gently, heavily smoothed (0.15 s attack, 0.6 s release, so it breathes with the music and never flashes):
+## Microphone reactivity (ON by default)
+The plain URL asks for the microphone on load (`mic: true` in `config.js`). Add `?mic=0` to force it off. The page listens through the browser microphone (analysis only, nothing is recorded, sent or played back) and reacts very gently, heavily smoothed (0.15 s attack, 0.6 s release, so it breathes with the music and never flashes):
 - bass: the ground line and the tree outlines glow, the trees lean (pixel-snapped), the ground line ripples like an equalizer, snow gusts sideways and falls faster, the DJ name hops 1 pixel on strong beats
 - mids/highs: the stars brighten and bob; they also add shorter waves to the ground line
 - overall level: the logo and its interior glow, a dashed halo ring around the logo breathes out and slowly turns, the satellite nudges
@@ -56,3 +56,9 @@ Use a mic or a line-in that hears the music. Don't route the mic to the speakers
 `?t=SECONDS` freezes the loop at that time, `&drift=0` switches off the burn-in drift, `&run=1` lets it keep running from `t`.
 `window.__renderAt(seconds)` renders a frame at any loop time (used by `tools/seam.py` to check that t=0 and t=1800 are identical). With `?demo`, `?t=` is in loop seconds of the demo schedule. `tools/planes_shots.py` captures every plane pass, `tools/mic_test.py` tests the mic with Chromium's fake audio device, `tools/make_planes.py` regenerates `planes-sprites.js`.
 `tools/shoot.py` takes screenshots at several resolutions and prints peak / 99.9th-percentile / mean brightness.
+
+## Instagram line
+`instagram` in `config.js` is a small dim line near the bottom centre: "Follow the DJ on Instagram: Specific Impulse". Set it to `""` to hide it. The bitmap font is upper-case, so it is shown in capitals; `@` and `_` are supported for a handle such as `@specific.impulse`. The line is placed automatically so it stays clear of the trees and the ground line on every aspect ratio (on 4:3 it wraps into a few short lines in the gap between the trees). It drifts with the ground for burn-in protection.
+
+## Calm logo area
+Most snowflakes are not drawn inside a soft elliptical zone around the logo, title and DJ name, so fewer things cross the logo. Trees sway with the sound slowly (own envelope: attack 0.6 s, release 1.5 s, sway ~0.16 Hz) and are not moved by the ground ripple.
