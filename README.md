@@ -27,7 +27,7 @@ If the DJ name is long it is wrapped / shrunk automatically.
 ## Planes
 An airliner crosses about every 4 minutes (alternating direction and height, faint contrail, softly breathing nav lights) and an SR-71 Blackbird about every 8 minutes (faster, faint exhaust). They fly in the upper sky, behind the text. Switch them off with `airliner: false` / `sr71: false` in `config.js`.
 
-**Head-on airliner (every 30 minutes):** once per loop a tiny distant dot appears right of the text and an airliner flies towards you: it grows through 12 hand-built pixel sprites (head-on silhouette with wings, engines and a T-tail, landing lights that gently brighten, never flash) and sweeps up and out over the top after ~28 s. It stays right of / above the text, so the DJ name is never covered for long. `headOnPlane: false` in `config.js` switches it off.
+**Head-on airliner (every 30 minutes):** once per loop a tiny dot appears at the centre of the logo and an airliner grows straight towards you, centred on the logo, through 12 hand-built pixel sprites (head-on silhouette with wings, engines and a T-tail, landing lights that gently brighten, never flash). In the last ~5 s of the ~28 s pass it climbs up and out over the top of the frame. It is drawn above the logo but never on top of the text pixels, so the DJ name stays readable. `headOnPlane: false` in `config.js` switches it off.
 
 ## Demo mode (`?demo`)
 Same scene, clock runs 4x so the 150-second demo cycle (600 loop-seconds) shows the satellite (every 30 s), the rocket (every 30 s), two airliner passes, two SR-71 passes, the head-on airliner (30 s), twinkling, all snow layers, and the slow burn-in drift (sped up 60x). A tiny dim "DEMO" label sits in the top-left corner. Without `?demo` the calm production loop runs.

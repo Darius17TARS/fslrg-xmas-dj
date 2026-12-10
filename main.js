@@ -539,12 +539,15 @@
     if (!CFG.headOnPlane || !stg || !stg.length) return;
     var he = DEMO ? HEAD_DEMO : HEAD_PROD, p = (t - he.s) / he.d;
     if (p < 0 || p > 1) return;
-    var span = Math.pow(250, Math.pow(p, 1.15)), idx = 0, i;          // wing span grows 1 px -> ~250 px, sprite stage = largest span <= that
+    var span = Math.pow(250, Math.pow(p, 0.8)), idx = 0, i;          // wing span grows 1 px -> ~250 px, sprite stage = largest span <= that
     for (i = 0; i < stg.length; i++) if (stg[i].span <= span) idx = i;
     var rows = stg[idx].rows, w = rows[0].length, h = rows.length;
-    var q = Math.pow(p, 2.2);                                          // slow at first, then it rushes past up and to the right, out of frame
-    var lift = Math.pow(Math.max(0, (p - 0.9) / 0.1), 1.8);            // final sweep up and out of the top of the frame
-    var cx = W * 0.74 + (W * 0.97 - W * 0.74) * q + dsx, cy = H * 0.5 - H * 0.38 * q - H * 0.5 * lift + dsy;
+    // Path: a tiny dot appears at the centre of the logo, the plane grows straight towards the viewer (centred on the logo),
+    // and in the last part of the pass it climbs up and out over the top of the frame.
+    var lx = L.logo ? L.logo.x + L.logo.rows[0].length / 2 : W / 2, ly = L.logo ? L.logo.y + L.logo.rows.length / 2 : H * 0.36;
+    var lift = Math.pow(Math.max(0, (p - 0.82) / 0.18), 2.0);          // final sweep up and out of the top of the frame
+    var cx = lx + dsx;
+    var cy = ly - (ly + h * 0.6 + 30) * lift + dsy;
     var lineC = lerpC(C.low, C.hi, 0.25 + 0.75 * p);
     var map = { '#': lineC, '+': C.ghost, 'L': lerpC(C.accLow, C.acc, Math.min(1, p * 1.2)), 'g': lerpC(C.bg, C.accLow, p * 0.7) };   // landing lights brighten gently, no flashing
     drawSprTop(rows, map, Math.round(cx - w / 2), Math.round(cy - h / 2));
